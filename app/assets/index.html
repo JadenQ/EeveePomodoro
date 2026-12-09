@@ -202,10 +202,10 @@ body.short .zzz, body.long .zzz { opacity: 1; }
 <div class="titlebar" id="dragbar">
   <div class="brand"><span class="dot"></span>伊布番茄钟</div>
   <div class="winbtns">
-    <button class="winbtn" id="btnTop" title="窗口置顶">📌</button>
-    <button class="winbtn" id="btnSet" title="设置">⚙</button>
-    <button class="winbtn" id="btnMin" title="最小化">─</button>
-    <button class="winbtn" id="btnClose" title="关闭">✕</button>
+    <button class="winbtn" id="btnTop" title="窗口置顶" aria-label="窗口置顶" aria-pressed="false">📌</button>
+    <button class="winbtn" id="btnSet" title="设置" aria-label="设置">⚙</button>
+    <button class="winbtn" id="btnMin" title="最小化" aria-label="最小化">─</button>
+    <button class="winbtn" id="btnClose" title="关闭" aria-label="关闭">✕</button>
   </div>
 </div>
 
@@ -235,19 +235,19 @@ body.short .zzz, body.long .zzz { opacity: 1; }
   </div>
   <div class="shadow-blob"></div>
   <div class="bubble" id="bubble"></div>
-  <div class="mascot" id="mascot"><img id="mascotImg" src="__EEVEE__" alt="伊布"></div>
+  <div class="mascot" id="mascot"><img id="mascotImg" alt="伊布"></div>
   <div class="zzz" id="zzz" style="display:none"><span>z</span><span>z</span><span>z</span></div>
 </div>
 
 <div class="controls">
-  <button class="ctl small" id="btnReset" title="重置本轮">
+  <button class="ctl small" id="btnReset" title="重置本轮" aria-label="重置本轮">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3.5 8.5A9 9 0 1 1 3 13"/><path d="M3 4v5h5"/></svg>
   </button>
-  <button class="ctl main" id="btnPlay" title="开始 / 暂停">
+  <button class="ctl main" id="btnPlay" title="开始 / 暂停" aria-label="开始计时">
     <svg id="icoPlay" width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.54.84l10-6.5a1 1 0 0 0 0-1.68l-10-6.5A1 1 0 0 0 8 5.5z"/></svg>
     <svg id="icoPause" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="6" y="5" width="4.4" height="14" rx="1.6"/><rect x="13.6" y="5" width="4.4" height="14" rx="1.6"/></svg>
   </button>
-  <button class="ctl small" id="btnSkip" title="跳过本阶段">
+  <button class="ctl small" id="btnSkip" title="跳过本阶段" aria-label="跳过本阶段">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5.8v12.4a1 1 0 0 0 1.55.83l9.2-6.2a1 1 0 0 0 0-1.66l-9.2-6.2A1 1 0 0 0 5 5.8z"/><rect x="17" y="5" width="2.6" height="14" rx="1.2"/></svg>
   </button>
 </div>
@@ -258,16 +258,16 @@ body.short .zzz, body.long .zzz { opacity: 1; }
   <span id="statCycle">第 1 / 4 轮</span>
 </div>
 
-<div class="overlay" id="setOverlay">
+<div class="overlay" id="setOverlay" role="dialog" aria-modal="true" aria-label="设置">
   <div class="panel">
-    <h3>设置 <button id="btnSetClose">✕</button></h3>
+    <h3>设置 <button id="btnSetClose" aria-label="关闭设置">✕</button></h3>
     <div class="row"><span>专注时长 <span class="hint">分钟</span></span><div class="stepper"><button data-k="focus" data-d="-5">−</button><span id="vFocus">25</span><button data-k="focus" data-d="5">＋</button></div></div>
     <div class="row"><span>短休息 <span class="hint">分钟</span></span><div class="stepper"><button data-k="short" data-d="-1">−</button><span id="vShort">5</span><button data-k="short" data-d="1">＋</button></div></div>
     <div class="row"><span>长休息 <span class="hint">分钟</span></span><div class="stepper"><button data-k="long" data-d="-5">−</button><span id="vLong">15</span><button data-k="long" data-d="5">＋</button></div></div>
     <div class="row"><span>长休息间隔 <span class="hint">个番茄</span></span><div class="stepper"><button data-k="rounds" data-d="-1">−</button><span id="vRounds">4</span><button data-k="rounds" data-d="1">＋</button></div></div>
-    <div class="row"><span>自动开始休息</span><button class="switch on" data-k="autoBreak"></button></div>
-    <div class="row"><span>休息后自动专注</span><button class="switch" data-k="autoFocus"></button></div>
-    <div class="row"><span>提示音</span><button class="switch on" data-k="sound"></button></div>
+    <div class="row"><span>自动开始休息</span><button class="switch on" data-k="autoBreak" role="switch" aria-checked="true" aria-label="自动开始休息"></button></div>
+    <div class="row"><span>休息后自动专注</span><button class="switch" data-k="autoFocus" role="switch" aria-checked="false" aria-label="休息后自动专注"></button></div>
+    <div class="row"><span>提示音</span><button class="switch on" data-k="sound" role="switch" aria-checked="true" aria-label="提示音"></button></div>
     <div class="note">修改时长后，未开始的计时会自动更新</div>
   </div>
 </div>
@@ -275,40 +275,37 @@ body.short .zzz, body.long .zzz { opacity: 1; }
 <div class="toast" id="toast"></div>
 
 <script>
-const FACE = {
+const IMG = {
   normal: '__EEVEE__',
   happy: '__EEVEE_HAPPY__',
   sleepy: '__EEVEE_SLEEPY__',
-  wag0: '__EEVEE_WAG0__',
   wag1: '__EEVEE_WAG1__',
-  wag2: '__EEVEE_WAG2__',
   wag3: '__EEVEE_WAG3__',
 };
-let faceName = 'normal', faceUntil = 0;
-function setFace(name, ms) {
-  faceName = name;
-  faceUntil = ms ? Date.now() + ms : Infinity;
-  paintFace();
-}
-function paintFace() {
-  const now = Date.now();
-  if (now < faceUntil) { $('mascotImg').src = FACE[faceName] || FACE.normal; return; }
-  if (mode !== 'focus') { $('mascotImg').src = FACE.sleepy; return; }
-  if (now % 6400 < 170) { $('mascotImg').src = FACE.sleepy; return; }
-  $('mascotImg').src = FACE['wag' + (Math.floor(now / 420) % 4)];
-}
+const FACE = {
+  normal: IMG.normal,
+  happy: IMG.happy,
+  sleepy: IMG.sleepy,
+  wag0: IMG.normal,
+  wag1: IMG.wag1,
+  wag2: IMG.normal,
+  wag3: IMG.wag3,
+};
 const CIRC = 2 * Math.PI * 139;
 const MODE_META = {
   focus: { label: '专注时间', grad: ['#F2A45C', '#D96F26'], msg: '一起加油哒！专注冲鸭 🔥' },
   short: { label: '短休息', grad: ['#A3CC8F', '#6FA05C'], msg: '呼～伸个懒腰，喝口水吧 🍵' },
   long:  { label: '长休息', grad: ['#B9A8DE', '#8B76BB'], msg: '辛苦啦！好好睡一觉 💤' },
 };
+const LIMITS = { focus: [5, 120], short: [1, 30], long: [5, 60], rounds: [2, 8] };
 let settings = null;
 let mode = 'focus';
 let total = 1500, remain = 1500;
 let running = false, endAt = 0, ticker = null;
 let round = 1, todayCount = 0, todayMinutes = 0, todayKey = '';
 let bubbleTimer = null, toastTimer = null;
+let faceName = 'normal', faceUntil = 0, faceKey = '';
+let dotsKey = '', saveSeq = 0, lastTitle = '', lastTitleAt = 0;
 
 const $ = id => document.getElementById(id);
 const ringBar = $('ringBar');
@@ -316,16 +313,68 @@ ringBar.style.strokeDasharray = CIRC;
 
 function api() { return window.pywebview ? window.pywebview.api : null; }
 
+function callApi(name, ...args) {
+  const bridge = api();
+  if (!bridge || typeof bridge[name] !== 'function') return null;
+  try {
+    const promise = bridge[name](...args);
+    if (promise && promise.catch) promise.catch(() => {});
+    return promise;
+  } catch (e) {
+    return null;
+  }
+}
+
+function clamp(value, low, high) {
+  return Math.max(low, Math.min(high, value));
+}
+
 function fmt(sec) {
-  sec = Math.max(0, Math.round(sec));
+  sec = Math.max(0, Math.ceil(sec));
   return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
 }
 
-function durationOf(m) { return settings[m] * 60; }
+function durationOf(m) {
+  return Math.max(1, Math.round(Number(settings[m]) || 0) * 60);
+}
 
-function render() {
+function paintFace(force) {
+  if (document.hidden) return;
+  const now = Date.now();
+  let key;
+  if (now < faceUntil) key = faceName;
+  else if (mode !== 'focus') key = 'sleepy';
+  else if (now % 6400 < 170) key = 'sleepy';
+  else key = 'wag' + (Math.floor(now / 420) % 4);
+  if (!force && key === faceKey) return;
+  faceKey = key;
+  $('mascotImg').src = FACE[key] || FACE.normal;
+}
+
+function setFace(name, ms) {
+  faceName = name;
+  faceUntil = ms ? Date.now() + ms : Infinity;
+  paintFace(true);
+}
+
+function syncTitle(force) {
+  const title = (running ? fmt(remain) + ' · ' : '') + MODE_META[mode].label + ' · 伊布番茄钟';
+  document.title = title;
+  const now = Date.now();
+  if ((force || title !== lastTitle) && (force || now - lastTitleAt > 700)) {
+    lastTitle = title;
+    lastTitleAt = now;
+    callApi('set_title', title);
+  }
+}
+
+function renderTick() {
   $('timeText').textContent = fmt(remain);
-  ringBar.style.strokeDashoffset = CIRC * (1 - remain / total);
+  ringBar.style.strokeDashoffset = CIRC * (1 - clamp(remain / total, 0, 1));
+  syncTitle(false);
+}
+
+function renderState() {
   $('phaseLabel').textContent = MODE_META[mode].label + (running ? '' : (remain < total ? ' · 已暂停' : ''));
   $('gradA').setAttribute('stop-color', MODE_META[mode].grad[0]);
   $('gradB').setAttribute('stop-color', MODE_META[mode].grad[1]);
@@ -335,42 +384,57 @@ function render() {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.mode === mode));
   $('mascot').classList.toggle('sleep', mode !== 'focus');
   $('zzz').style.display = mode === 'focus' ? 'none' : 'block';
-  paintFace();
-  const dots = $('roundDots');
-  dots.innerHTML = '';
-  for (let i = 1; i <= settings.rounds; i++) {
-    const d = document.createElement('span');
-    d.className = 'rdot' + (i < round ? ' done' : (i === round && mode === 'focus' ? ' now' : ''));
-    dots.appendChild(d);
+  $('btnPlay').setAttribute('aria-label', running ? '暂停计时' : '开始计时');
+  paintFace(true);
+  const signature = settings.rounds + '|' + round + '|' + mode;
+  if (signature !== dotsKey) {
+    dotsKey = signature;
+    const dots = $('roundDots');
+    dots.innerHTML = '';
+    for (let i = 1; i <= settings.rounds; i++) {
+      const d = document.createElement('span');
+      d.className = 'rdot' + (i < round ? ' done' : (i === round && mode === 'focus' ? ' now' : ''));
+      dots.appendChild(d);
+    }
   }
   $('statCount').textContent = todayCount;
   $('statMinutes').textContent = todayMinutes;
   $('statCycle').textContent = '第 ' + round + ' / ' + settings.rounds + ' 轮';
-  document.title = (running ? fmt(remain) + ' · ' : '') + MODE_META[mode].label + ' · 伊布番茄钟';
+  syncTitle(true);
+}
+
+function renderAll() {
+  renderTick();
+  renderState();
 }
 
 function setMode(m, autostart) {
   stopTick();
+  ensureToday();
   mode = m;
   total = durationOf(m);
   remain = total;
   running = false;
-  render();
+  renderAll();
   if (autostart) start();
 }
 
 function start() {
-  if (remain <= 0) remain = total;
+  if (running) return;
+  ensureToday();
+  if (remain <= 0 || remain > total) remain = total;
   running = true;
-  endAt = Date.now() + remain * 1000;
+  endAt = performance.now() + remain * 1000;
+  if (ticker) clearInterval(ticker);
   ticker = setInterval(tick, 200);
-  render();
+  renderAll();
 }
 
 function pause() {
-  remain = Math.max(0, (endAt - Date.now()) / 1000);
+  if (!running) return;
+  remain = clamp((endAt - performance.now()) / 1000, 0, total);
   stopTick();
-  render();
+  renderAll();
 }
 
 function stopTick() {
@@ -379,66 +443,81 @@ function stopTick() {
 }
 
 function tick() {
-  remain = Math.max(0, (endAt - Date.now()) / 1000);
+  remain = clamp((endAt - performance.now()) / 1000, 0, total);
   if (remain <= 0) { complete(); return; }
-  render();
+  renderTick();
 }
 
 function complete() {
   stopTick();
   remain = 0;
-  render();
+  renderTick();
   const wasFocus = mode === 'focus';
-  if (settings.sound && api()) api().chime(wasFocus ? 'focus' : 'break');
+  const focusMinutes = Math.max(1, Math.round(total / 60));
+  ensureToday();
+  if (settings.sound) callApi('chime', wasFocus ? 'focus' : 'break');
   setFace('happy', 3000);
-  if (api()) {
-    api().show_pet(
-      wasFocus
-        ? '专注结束啦！起来走走、喝口水，让眼睛休息一下～'
-        : '休息够了吗？回来和我一起攒下一个番茄吧！',
-      wasFocus ? 'focus' : 'break'
-    );
-  }
   if (wasFocus) {
-    todayCount++; todayMinutes += settings.focus;
-    saveStats();
+    todayCount++;
+    todayMinutes += focusMinutes;
     confetti();
     boing();
+    let nextMode;
     if (round >= settings.rounds) {
-      toast('完成一组番茄！奖励一个长休息 🌙');
-      if (api()) api().notify('长休息', '完成 ' + settings.rounds + ' 个番茄，好好休息～');
+      nextMode = 'long';
       round = 1;
-      setMode('long', settings.autoBreak);
+      toast('完成一组番茄！奖励一个长休息 🌙');
+      callApi('notify', '长休息', '完成 ' + settings.rounds + ' 个番茄，好好休息～');
     } else {
+      nextMode = 'short';
       toast('第 ' + round + ' 个番茄完成！休息一下 🍃');
-      if (api()) api().notify('短休息', '番茄完成，休息 ' + settings.short + ' 分钟～');
+      callApi('notify', '短休息', '番茄完成，休息 ' + settings.short + ' 分钟～');
       round++;
-      setMode('short', settings.autoBreak);
     }
+    setMode(nextMode, settings.autoBreak);
+    saveStats();
+    showPet(true, nextMode, settings.autoBreak);
   } else {
     toast('休息结束，继续加油！🍅');
-    if (api()) api().notify('专注', '休息结束，开始新的番茄～');
+    callApi('notify', '专注', '休息结束，开始新的番茄～');
     setMode('focus', settings.autoFocus);
+    saveStats();
+    showPet(false, 'focus', settings.autoFocus);
   }
-  render();
+  renderAll();
+}
+
+function showPet(wasFocus, nextMode, autoStarted) {
+  const message = wasFocus
+    ? (autoStarted
+      ? '专注结束啦！休息计时已经自动开始，起来走走、喝口水吧～'
+      : '专注结束啦！起来走走、喝口水，让眼睛休息一下～')
+    : (autoStarted
+      ? '休息结束啦！新的专注已经自动开始，一起继续加油吧～'
+      : '休息够了吗？回来和我一起攒下一个番茄吧！');
+  callApi('show_pet', message, wasFocus ? 'focus' : 'break', !!autoStarted, nextMode);
 }
 
 function skip() {
   stopTick();
+  ensureToday();
   if (mode === 'focus') {
-    setMode(round >= settings.rounds ? 'long' : 'short', false);
-    if (mode === 'long') round = 1; 
+    const nextMode = round >= settings.rounds ? 'long' : 'short';
+    if (nextMode === 'long') round = 1;
+    setMode(nextMode, false);
+    saveStats();
     toast('已跳过专注（不计入统计）');
   } else {
     setMode('focus', false);
     toast('已跳过休息');
   }
+  renderAll();
 }
 
 function resetRound() {
   stopTick();
   remain = total;
-  render();
+  renderAll();
   say('重新开始这一轮，加油！');
 }
 
@@ -481,30 +560,37 @@ function confetti() {
 
 function todayStr() {
   const d = new Date();
-  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function ensureToday() {
+  const key = todayStr();
+  if (todayKey === key) return false;
+  todayKey = key;
+  todayCount = 0;
+  todayMinutes = 0;
+  round = 1;
+  return true;
 }
 
 function loadStats() {
+  todayKey = todayStr();
   const saved = settings && settings.stats;
-  if (saved && saved.day === todayStr()) {
-    todayCount = saved.count || 0;
-    todayMinutes = saved.minutes || 0;
-    round = Math.min(saved.round || 1, settings.rounds);
+  if (saved && saved.day === todayKey) {
+    todayCount = Math.max(0, Number(saved.count) || 0);
+    todayMinutes = Math.max(0, Number(saved.minutes) || 0);
+    round = clamp(Math.round(Number(saved.round) || 1), 1, settings.rounds);
     return;
   }
-  try {
-    const s = JSON.parse(localStorage.getItem('eevee-stats') || '{}');
-    if (s.day === todayStr()) { todayCount = s.count || 0; todayMinutes = s.minutes || 0; round = s.round || 1; }
-  } catch (e) {}
+  todayCount = 0;
+  todayMinutes = 0;
+  round = 1;
 }
 
 function saveStats() {
-  const data = { day: todayStr(), count: todayCount, minutes: todayMinutes, round };
-  if (settings) {
-    settings.stats = data;
-    if (api()) api().save_settings(settings);
-  }
-  try { localStorage.setItem('eevee-stats', JSON.stringify(data)); } catch (e) {}
+  if (!settings) return;
+  settings.stats = { day: todayKey || todayStr(), count: todayCount, minutes: todayMinutes, round };
+  callApi('save_settings', settings, ++saveSeq);
 }
 
 function renderSettings() {
@@ -512,48 +598,62 @@ function renderSettings() {
   $('vShort').textContent = settings.short;
   $('vLong').textContent = settings.long;
   $('vRounds').textContent = settings.rounds;
-  document.querySelectorAll('.switch').forEach(sw => sw.classList.toggle('on', !!settings[sw.dataset.k]));
+  document.querySelectorAll('.switch').forEach(sw => {
+    const on = !!settings[sw.dataset.k];
+    sw.classList.toggle('on', on);
+    sw.setAttribute('aria-checked', String(on));
+  });
   $('btnTop').classList.toggle('active', !!settings.topmost);
+  $('btnTop').setAttribute('aria-pressed', String(!!settings.topmost));
 }
-
-const LIMITS = { focus: [5, 120], short: [1, 30], long: [5, 60], rounds: [2, 8] };
 
 function bind() {
   $('dragbar').addEventListener('mousedown', e => {
     if (e.button !== 0 || e.target.closest('.winbtns')) return;
-    if (api()) api().start_drag();
+    callApi('start_drag');
   });
-  $('btnPlay').onclick = () => { running ? pause() : start(); if (running) say(MODE_META[mode].msg); };
+  $('btnPlay').onclick = () => {
+    if (running) pause();
+    else { start(); say(MODE_META[mode].msg); }
+  };
   $('btnReset').onclick = resetRound;
   $('btnSkip').onclick = skip;
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
-    if (t.dataset.mode === mode && !running && remain === total) return;
+    if (t.dataset.mode === mode) return;
     setMode(t.dataset.mode, false);
   });
-  $('btnMin').onclick = () => api() && api().minimize();
-  $('btnClose').onclick = () => api() && api().close();
+  $('btnMin').onclick = () => callApi('minimize');
+  $('btnClose').onclick = () => callApi('close');
   $('btnTop').onclick = () => {
     settings.topmost = !settings.topmost;
-    if (api()) { api().set_topmost(settings.topmost); api().save_settings(settings); }
+    callApi('set_topmost', settings.topmost);
+    callApi('save_settings', settings, ++saveSeq);
     renderSettings();
   };
-  $('btnSet').onclick = () => { renderSettings(); $('setOverlay').classList.add('show'); };
+  $('btnSet').onclick = () => {
+    renderSettings();
+    $('setOverlay').classList.add('show');
+    $('btnSetClose').focus();
+  };
   $('btnSetClose').onclick = () => $('setOverlay').classList.remove('show');
   $('setOverlay').onclick = e => { if (e.target === $('setOverlay')) $('setOverlay').classList.remove('show'); };
   document.querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
     const k = b.dataset.k, d = parseInt(b.dataset.d, 10);
     const [lo, hi] = LIMITS[k];
-    settings[k] = Math.min(hi, Math.max(lo, settings[k] + d));
-    if (api()) api().save_settings(settings);
+    settings[k] = clamp(settings[k] + d, lo, hi);
+    callApi('save_settings', settings, ++saveSeq);
     renderSettings();
-    if (!running && k === mode) { total = durationOf(mode); remain = total; }
+    if (!running && remain === total && k === mode) {
+      total = durationOf(mode);
+      remain = total;
+    }
     if (k === 'rounds' && round > settings.rounds) round = 1;
-    render();
+    renderAll();
   });
   document.querySelectorAll('.switch').forEach(sw => sw.onclick = () => {
     const k = sw.dataset.k;
     settings[k] = !settings[k];
-    if (api()) api().save_settings(settings);
+    callApi('save_settings', settings, ++saveSeq);
     renderSettings();
   });
   $('mascot').onclick = () => {
@@ -565,22 +665,57 @@ function bind() {
     say(lines[Math.floor(Math.random() * lines.length)]);
   };
   document.addEventListener('keydown', e => {
-    if (e.code === 'Space') { e.preventDefault(); running ? pause() : start(); }
-    if (e.code === 'Escape') $('setOverlay').classList.remove('show');
+    if (e.code === 'Escape') {
+      $('setOverlay').classList.remove('show');
+      return;
+    }
+    if ($('setOverlay').classList.contains('show')) return;
+    if (e.code === 'Space' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (running) pause();
+      else { start(); say(MODE_META[mode].msg); }
+    }
+  });
+  window.petAction = expected => {
+    if (!['focus', 'short', 'long'].includes(expected)) return;
+    if (mode !== expected) setMode(expected, false);
+    if (!running) { start(); say(MODE_META[expected].msg); }
+  };
+}
+
+async function waitForApi() {
+  if (api()) return true;
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = () => { if (!settled) { settled = true; resolve(!!api()); } };
+    window.addEventListener('pywebviewready', finish, { once: true });
+    const poll = setInterval(() => { if (api()) { clearInterval(poll); finish(); } }, 100);
+    setTimeout(() => { clearInterval(poll); finish(); }, 8000);
   });
 }
 
 async function boot() {
-  for (let i = 0; i < 60 && !api(); i++) await new Promise(r => setTimeout(r, 100));
-  settings = api() ? await api().load_settings() : { focus: 25, short: 5, long: 15, rounds: 4, autoBreak: true, autoFocus: false, sound: true, topmost: false };
+  const ready = await waitForApi();
+  if (ready) {
+    try {
+      settings = await api().load_settings();
+    } catch (e) {
+      settings = null;
+    }
+  }
+  if (!settings) {
+    settings = { focus: 25, short: 5, long: 15, rounds: 4, autoBreak: true, autoFocus: false, sound: true, topmost: false, stats: {} };
+  }
   loadStats();
-  if (settings.topmost && api()) api().set_topmost(true);
+  ensureToday();
+  if (settings.topmost) callApi('set_topmost', true);
   total = durationOf('focus');
   remain = total;
   bind();
-  render();
+  renderAll();
   renderSettings();
-  setInterval(paintFace, 160);
+  setInterval(() => paintFace(false), 160);
+  setInterval(() => { if (ensureToday()) renderAll(); }, 30000);
   setTimeout(() => say('布伊～今天也要元气满满哦！', 3200), 700);
 }
 

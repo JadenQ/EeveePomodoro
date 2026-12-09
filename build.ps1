@@ -20,7 +20,14 @@ if (!(Test-Path $exe)) { throw "build failed: $exe not found" }
 
 $zip = Join-Path $root "dist\EeveePomodoro-$Version-win64.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path $exe, "$root\README.md" -DestinationPath $zip
+$stage = Join-Path $root "build\package"
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+New-Item -ItemType Directory -Path $stage -Force | Out-Null
+Copy-Item $exe (Join-Path $stage "EeveePomodoro.exe") -Force
+Copy-Item "$root\README.md" (Join-Path $stage "README.md") -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
+if ((Get-Item $zip).Length -lt 1MB) { throw "build failed: zip is unexpectedly small" }
 
 Write-Host "OK: $exe"
 Write-Host "OK: $zip"

@@ -85,6 +85,9 @@ WM_DESTROY = 0x0002
 WM_NCDESTROY = 0x0082
 WM_TIMER = 0x0113
 WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
+WM_MOUSEMOVE = 0x0200
+WM_CAPTURECHANGED = 0x0215
 WM_NCHITTEST = 0x0084
 HTTRANSPARENT = -1
 SPI_GETWORKAREA = 0x0030
@@ -135,6 +138,12 @@ user32.TranslateMessage.restype = wintypes.BOOL
 user32.DispatchMessageW.argtypes = (ctypes.POINTER(wintypes.MSG),)
 user32.DispatchMessageW.restype = LRESULT
 user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
+user32.SetCapture.argtypes = (HWND,)
+user32.SetCapture.restype = HWND
+user32.ReleaseCapture.argtypes = ()
+user32.ReleaseCapture.restype = wintypes.BOOL
+user32.GetCursorPos.argtypes = (ctypes.POINTER(wintypes.POINT),)
+user32.GetCursorPos.restype = wintypes.BOOL
 user32.GetSystemMetrics.restype = ctypes.c_int
 user32.SystemParametersInfoW.argtypes = (UINT, UINT, wintypes.LPVOID, UINT)
 user32.SystemParametersInfoW.restype = wintypes.BOOL
@@ -265,6 +274,19 @@ class PetAssets:
             load("eevee_wag3.png", (self.PET_W, self.PET_H)),
         ]
         self.happy = load("eevee_happy.png", (self.PET_W, self.PET_H))
+
+        def load_optional(name, fallback):
+            try:
+                return load(name, (self.PET_W, self.PET_H))
+            except FileNotFoundError:
+                return fallback
+
+        self.focus = load_optional("eevee_focus.png", normal)
+        self.hold = load_optional("eevee_hold.png", self.happy)
+        self.blush = load_optional("eevee_blush.png", self.hold)
+        self.relax = load_optional("eevee_relax.png", normal)
+        self.shadow = self._make_shadow()
+        self.count_font = _font(FONT_BOLD, max(12, self.q(28)))
         self.title_font = _font(FONT_BOLD, max(9, self.q(17)))
         self.msg_font = _font(FONT_REG, max(8, self.q(14)))
         self.btn_font = _font(FONT_BOLD, max(8, self.q(14)))
@@ -283,7 +305,14 @@ class PetAssets:
     def q(self, value):
         return int(round(value * self.scale))
 
-    def bubble(self, title, message, action):
+    def _make_shadow(self):
+        q = self.q
+        shadow = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
+        sdraw = ImageDraw.Draw(shadow)
+        sdraw.ellipse((q(236), q(368), q(348), q(386)), fill=(120, 80, 40, 60))
+        return shadow.filter(ImageFilter.GaussianBlur(max(2, q(6))))
+
+    def bubble(self, title, message, action, later_label="稍后"):
         W, H, q = self.W, self.H, self.q
         img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
@@ -299,7 +328,7 @@ class PetAssets:
             y += q(22)
         actions = [
             ("go", action, (q(28), q(128), q(172), q(164))),
-            ("later", "稍后", (q(182), q(128), q(300), q(164))),
+            ("later", later_label, (q(182), q(128), q(300), q(164))),
         ]
         for kind, label, box in actions:
             if kind == "go":
@@ -310,12 +339,18 @@ class PetAssets:
                 _rounded(draw, box, q(18), (243, 231, 211, 255))
                 tw = draw.textlength(label, font=self.btn_font)
                 draw.text(((box[0] + box[2] - tw) / 2, box[1] + q(8)), label, font=self.btn_font, fill=(138, 106, 69, 255))
-        draw.text((q(28), q(174)), "点击伊布也可以收起哦", font=self.hint_font, fill=COL_SUB)
-        shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        sdraw = ImageDraw.Draw(shadow)
-        sdraw.ellipse((q(236), q(368), q(348), q(386)), fill=(120, 80, 40, 60))
-        shadow = shadow.filter(ImageFilter.GaussianBlur(max(2, q(6))))
-        img.alpha_composite(shadow)
+        draw.text((q(28), q(174)), "点伊布收起 · 拖动可移动", font=self.hint_font, fill=COL_SUB)
+        return img
+
+    def coach_back(self):
+        W, H, q = self.W, self.H, self.q
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        border = max(1, q(3))
+        _rounded(draw, (q(10), q(10), q(318), q(202)), q(24), COL_CREAM, COL_LINE, border)
+        draw.polygon([(q(238), q(200)), (q(268), q(200)), (q(250), q(222))], fill=COL_CREAM)
+        draw.line([(q(238), q(200)), (q(250), q(222)), (q(268), q(200))], fill=COL_LINE, width=border)
+        draw.rectangle((q(240), q(196), q(266), q(202)), fill=COL_CREAM)
         return img
 
 
@@ -374,9 +409,9 @@ def _ensure_class():
 
 
 class PetWindow:
-    def __init__(self, assets, title, message, action, on_go):
+    def __init__(self, assets, title, message, action, on_go, later_label="稍后"):
         self.assets = assets
-        self.base = assets.bubble(title, message, action)
+        self.base = None if title is None else assets.bubble(title, message, action, later_label)
         self.on_go = on_go
         self.hwnd = None
         self.start = time.monotonic()
@@ -390,8 +425,57 @@ class PetWindow:
         self.y = 0
         self.cancelled = False
         self._destroyed = False
+        self.on_later = None
+        self._drag = None
         self.go_box = tuple(assets.q(v) for v in (28, 128, 172, 164))
         self.later_box = tuple(assets.q(v) for v in (182, 128, 300, 164))
+
+    def lifetime(self):
+        return 20.0
+
+    def is_alive(self):
+        return bool(self.hwnd) and not self._destroyed and not self.cancelled
+
+    def handle_click(self, mx, my):
+        hit_go = self.go_box[0] <= mx <= self.go_box[2] and self.go_box[1] <= my <= self.go_box[3]
+        hit_later = self.later_box[0] <= mx <= self.later_box[2] and self.later_box[1] <= my <= self.later_box[3]
+        user32.DestroyWindow(self.hwnd)
+        if hit_go:
+            threading.Thread(target=self._run_go, name="eevee-pet-action", daemon=True).start()
+        elif hit_later and self.on_later:
+            threading.Thread(target=self._run_later, name="eevee-pet-later", daemon=True).start()
+
+    def _button_hit(self, mx, my):
+        for box in (self.go_box, self.later_box):
+            if box[0] <= mx <= box[2] and box[1] <= my <= box[3]:
+                return True
+        return False
+
+    def _start_drag(self, mx, my):
+        self._drag = (self.x + mx, self.y + my, self.x, self.y, False)
+        user32.SetCapture(self.hwnd)
+
+    def _move_drag(self, cx, cy):
+        if self._drag is None:
+            return
+        start_x, start_y, origin_x, origin_y, moved = self._drag
+        dx = (self.x + cx) - start_x
+        dy = (self.y + cy) - start_y
+        if not moved and dx * dx + dy * dy < 36:
+            return
+        self._drag = (start_x, start_y, origin_x, origin_y, True)
+        self.x = origin_x + dx
+        self.y = origin_y + dy
+        self._render()
+
+    def _end_drag(self, mx, my):
+        drag = self._drag
+        self._drag = None
+        user32.ReleaseCapture()
+        if drag is None:
+            self.handle_click(mx, my)
+        elif not drag[4]:
+            self.handle_click(mx, my)
 
     def show(self):
         self.thread = threading.Thread(target=self._run, name="eevee-pet", daemon=True)
@@ -424,6 +508,12 @@ class PetWindow:
         wag = self.assets.pet[int(elapsed * 2.6) % 4]
         if elapsed < 2.4 and int(elapsed * 6) % 2 == 0:
             wag = self.assets.happy
+        if int(slide) > 0:
+            shifted = Image.new("RGBA", self.base.size, (0, 0, 0, 0))
+            shifted.paste(self.assets.shadow, (int(slide), 0))
+            img.alpha_composite(shifted)
+        else:
+            img.alpha_composite(self.assets.shadow)
         x = self.assets.PET_X + slide
         y = self.assets.PET_Y - hop + bob
         img.alpha_composite(wag, (int(x), int(y)))
@@ -466,11 +556,17 @@ class PetWindow:
         except Exception:
             logger.exception("pet on_go failed")
 
+    def _run_later(self):
+        try:
+            self.on_later()
+        except Exception:
+            logger.exception("pet on_later failed")
+
     def _wndproc(self, hwnd, msg, wparam, lparam):
         key = _hwnd_int(hwnd)
         if msg == WM_TIMER:
             self._render()
-            if time.monotonic() - self.start > 20:
+            if time.monotonic() - self.start > self.lifetime():
                 user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
             return 0
         if msg == WM_CLOSE:
@@ -479,10 +575,23 @@ class PetWindow:
         if msg == WM_LBUTTONDOWN:
             mx = ctypes.c_short(lparam & 0xFFFF).value
             my = ctypes.c_short((lparam >> 16) & 0xFFFF).value
-            hit_go = self.go_box[0] <= mx <= self.go_box[2] and self.go_box[1] <= my <= self.go_box[3]
-            user32.DestroyWindow(hwnd)
-            if hit_go:
-                threading.Thread(target=self._run_go, name="eevee-pet-action", daemon=True).start()
+            if self._button_hit(mx, my):
+                self.handle_click(mx, my)
+            else:
+                self._start_drag(mx, my)
+            return 0
+        if msg == WM_MOUSEMOVE:
+            mx = ctypes.c_short(lparam & 0xFFFF).value
+            my = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+            self._move_drag(mx, my)
+            return 0
+        if msg == WM_LBUTTONUP:
+            mx = ctypes.c_short(lparam & 0xFFFF).value
+            my = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+            self._end_drag(mx, my)
+            return 0
+        if msg == WM_CAPTURECHANGED:
+            self._drag = None
             return 0
         if msg == WM_NCHITTEST:
             sx = ctypes.c_short(lparam & 0xFFFF).value
@@ -613,6 +722,211 @@ def show(assets_dir, title, message, action, on_go):
     return win
 
 
+def show_offer(assets_dir, title, message, on_go, on_later):
+    global _active
+    assets = PetAssets.get(assets_dir, _dpi_scale())
+    win = PetWindow(assets, title, message, "跟伊布练一组", on_go, later_label="10分钟后")
+    win.on_later = on_later
+    with _active_lock:
+        previous = _active
+        _active = win
+    if previous is not None:
+        previous.close()
+    win.show()
+    return win
+
+
+class CoachPetWindow(PetWindow):
+    def __init__(self, assets):
+        super().__init__(assets, None, "", "", None)
+        self.base = assets.coach_back()
+        self._state_lock = threading.Lock()
+        self._state = None
+        self._cache_key = None
+        self._cache_img = None
+        self.on_stop = None
+        self.max_lifetime = 300.0
+        self.done_at = None
+
+    def set_state(self, state):
+        with self._state_lock:
+            self._state = dict(state) if state else None
+
+    def lifetime(self):
+        return self.max_lifetime
+
+    def handle_click(self, mx, my):
+        q = self.assets.q
+        if q(182) <= mx <= q(300) and q(158) <= my <= q(190):
+            user32.DestroyWindow(self.hwnd)
+            if self.on_stop:
+                threading.Thread(target=self._run_stop, name="eevee-coach-stop", daemon=True).start()
+
+    def _button_hit(self, mx, my):
+        q = self.assets.q
+        return q(182) <= mx <= q(300) and q(158) <= my <= q(190)
+
+    def _run_stop(self):
+        try:
+            self.on_stop()
+        except Exception:
+            logger.exception("coach on_stop failed")
+
+    def _bubble(self, state):
+        assets = self.assets
+        q = assets.q
+        phase = state.get("phase", "squeeze")
+        left = max(0.0, float(state.get("left", 0.0)))
+        progress = max(0.0, min(1.0, float(state.get("progress", 0.0))))
+        key = (
+            phase,
+            int(state.get("rep", 0)),
+            int(state.get("reps", 0)),
+            state.get("mode", "slow"),
+            int(math.ceil(left)),
+            round(progress, 3),
+        )
+        if key == self._cache_key and self._cache_img is not None:
+            return self._cache_img
+        img = self.base.copy()
+        draw = ImageDraw.Draw(img)
+        if phase == "done":
+            title = "伊布～一组完成啦"
+            message = "盆底肌锻炼完成，今天也元气满满！"
+        elif phase == "relax":
+            title = "伊布～放松休息"
+            message = "快放松～" if state.get("mode") == "fast" else "完全放松，正常呼吸～"
+            count_text = str(int(math.ceil(left)))
+            count_color = (111, 160, 92, 255)
+        elif phase == "hold":
+            title = "伊布～保持住"
+            message = "像憋住小便一样轻轻收紧，别憋气"
+            count_text = str(int(math.ceil(left)))
+            count_color = (217, 111, 38, 255)
+        else:
+            title = "伊布！收紧开始"
+            message = "快收紧！"
+            count_text = str(int(math.ceil(left)))
+            count_color = (217, 111, 38, 255)
+        draw.text((q(28), q(22)), title, font=assets.title_font, fill=COL_TITLE)
+        draw.text((q(28), q(50)), message, font=assets.msg_font, fill=COL_TEXT)
+        rep = int(state.get("rep", 0))
+        reps = int(state.get("reps", 0))
+        mode_label = "慢节奏" if state.get("mode", "slow") == "slow" else "快节奏"
+        if phase != "done" and reps > 0:
+            draw.text((q(28), q(76)), f"{mode_label} · 第 {rep}/{reps} 次", font=assets.msg_font, fill=COL_SUB)
+        if phase == "done":
+            badge = (q(264), q(60), q(302), q(98))
+            draw.ellipse(badge, fill=(111, 160, 92, 255))
+            draw.line(
+                [(q(273), q(80)), (q(281), q(88)), (q(294), q(70))],
+                fill=(255, 255, 255, 255),
+                width=max(2, q(4)),
+                joint="curve",
+            )
+        else:
+            tw = draw.textlength(count_text, font=assets.count_font)
+            draw.text((q(300) - tw, q(66)), count_text, font=assets.count_font, fill=count_color)
+            draw.text((q(300) - draw.textlength("秒", font=assets.hint_font), q(96)), "秒", font=assets.hint_font, fill=COL_SUB)
+        track = (q(28), q(118), q(300), q(128))
+        _rounded(draw, track, q(5), (243, 231, 211, 255))
+        fill_w = int((track[2] - track[0]) * progress)
+        if fill_w > q(6):
+            bar_color = (163, 204, 143, 255) if phase in ("relax", "done") else (232, 131, 58, 255)
+            _rounded(draw, (track[0], track[1], track[0] + fill_w, track[3]), q(5), bar_color)
+        stop_box = (q(182), q(158), q(300), q(190))
+        _rounded(draw, stop_box, q(16), (243, 231, 211, 255))
+        label = "收起" if phase == "done" else "结束"
+        tw = draw.textlength(label, font=assets.btn_font)
+        draw.text(((stop_box[0] + stop_box[2] - tw) / 2, stop_box[1] + q(7)), label, font=assets.btn_font, fill=(138, 106, 69, 255))
+        hint = "点伊布或收起都可以哦" if phase == "done" else "拖动伊布可移动位置"
+        draw.text((q(28), q(166)), hint, font=assets.hint_font, fill=COL_SUB)
+        self._cache_key = key
+        self._cache_img = img
+        return img
+
+    def _frame(self):
+        elapsed = time.monotonic() - self.start
+        with self._state_lock:
+            state = dict(self._state) if self._state else {"phase": "hold", "left": 5.0, "rep": 1, "reps": 5, "mode": "slow", "progress": 0.0}
+        img = self._bubble(state)
+        fade = 1.0
+        if elapsed < 0.35:
+            fade = elapsed / 0.35
+        if state.get("phase") == "done":
+            if self.done_at is None:
+                self.done_at = time.monotonic()
+            since_done = time.monotonic() - self.done_at
+            if since_done > 2.0:
+                fade = max(0.0, 1.0 - (since_done - 2.0) / 0.8)
+        enter = min(1.0, max(0.0, elapsed / 0.9))
+        slide = (1 - _ease_out(enter)) * self.assets.q(120)
+        hop = math.sin(enter * math.pi) * self.assets.q(20)
+        phase = state.get("phase", "squeeze")
+        left = max(0.0, float(state.get("left", 0.0)))
+        if phase == "hold":
+            late_rep = int(state.get("rep", 0)) >= int(state.get("reps", 0)) - 1
+            if late_rep and left <= 2.0:
+                strength = max(0.0, min(1.0, (2.0 - left) / 1.3))
+                face = self._blush_face(strength)
+            else:
+                face = self.assets.hold
+            bob = math.sin(elapsed * 3.0) * self.assets.q(1)
+        elif phase == "relax":
+            face = self.assets.relax
+            bob = math.sin(elapsed * 1.6) * self.assets.q(3)
+        elif phase == "done":
+            face = self.assets.happy
+            bob = math.sin(elapsed * 2.4) * self.assets.q(3)
+        else:
+            face = self.assets.focus
+            bob = math.sin(elapsed * 6.0) * self.assets.q(2)
+        x = self.assets.PET_X + slide
+        y = self.assets.PET_Y - hop + bob
+        img = img.copy()
+        if int(slide) > 0:
+            shifted = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            shifted.paste(self.assets.shadow, (int(slide), 0))
+            img.alpha_composite(shifted)
+        else:
+            img.alpha_composite(self.assets.shadow)
+        img.alpha_composite(face, (int(x), int(y)))
+        self.alpha = img.getchannel("A").tobytes()
+        return img, fade
+
+    def _blush_face(self, strength):
+        key = round(strength * 12) / 12
+        if key <= 0.0:
+            return self.assets.hold
+        if key >= 1.0:
+            return self.assets.blush
+        cache = getattr(self, "_blush_cache", None)
+        if cache is None:
+            cache = {}
+            self._blush_cache = cache
+        if key in cache:
+            return cache[key]
+        face = Image.blend(self.assets.hold, self.assets.blush, key)
+        cache[key] = face
+        return face
+
+
+def show_coach(assets_dir, on_stop, initial_state=None):
+    global _active
+    assets = PetAssets.get(assets_dir, _dpi_scale())
+    win = CoachPetWindow(assets)
+    win.on_stop = on_stop
+    if initial_state:
+        win.set_state(initial_state)
+    with _active_lock:
+        previous = _active
+        _active = win
+    if previous is not None:
+        previous.close()
+    win.show()
+    return win
+
+
 def close_active(wait=False):
     global _active
     with _active_lock:
@@ -622,3 +936,9 @@ def close_active(wait=False):
     win.close()
     if wait and win.thread is not None:
         win.thread.join(timeout=2.0)
+
+
+def has_active():
+    with _active_lock:
+        win = _active
+    return win is not None and win.is_alive()

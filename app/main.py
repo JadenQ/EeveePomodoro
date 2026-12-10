@@ -4,6 +4,7 @@ import ctypes
 import http.server
 import json
 import logging
+import math
 import os
 import sys
 import tempfile
@@ -53,6 +54,9 @@ DEFAULT_SETTINGS = {
     "autoFocus": False,
     "sound": True,
     "topmost": False,
+    "kegelEnabled": False,
+    "kegelInterval": 60,
+    "kegelSound": True,
     "stats": {},
 }
 
@@ -61,8 +65,18 @@ LIMITS = {
     "short": (1, 30),
     "long": (5, 60),
     "rounds": (2, 8),
+    "kegelInterval": (15, 240),
 }
-BOOL_FIELDS = ("autoBreak", "autoFocus", "sound", "topmost")
+BOOL_FIELDS = ("autoBreak", "autoFocus", "sound", "topmost", "kegelEnabled", "kegelSound")
+
+SLOW_HOLD = 5.0
+SLOW_RELAX = 5.0
+FAST_SQUEEZE = 1.0
+FAST_RELAX = 1.0
+SLOW_REPS = 5
+FAST_REPS = 5
+SESSION_SECONDS = SLOW_REPS * (SLOW_HOLD + SLOW_RELAX) + FAST_REPS * (FAST_SQUEEZE + FAST_RELAX)
+SNOOZE_SECONDS = 10 * 60
 
 WINDOW = None
 MAIN_HWND = 0
@@ -130,6 +144,8 @@ kernel32.GetLastError.restype = wintypes.DWORD
 
 
 def _clamp_int(value, low, high, default):
+    if isinstance(value, bool):
+        return default
     try:
         number = int(value)
     except (TypeError, ValueError):
@@ -145,6 +161,7 @@ def _normalize_settings(saved):
     for key in BOOL_FIELDS:
         value = saved.get(key)
         clean[key] = value if isinstance(value, bool) else DEFAULT_SETTINGS[key]
+    clean["kegelInterval"] = max(15, min(240, int(round(clean["kegelInterval"] / 15.0)) * 15))
 
     stats = saved.get("stats")
     stats = stats if isinstance(stats, dict) else {}
@@ -189,7 +206,242 @@ def _activate_main():
 def _on_closing():
     global CLOSING
     CLOSING = True
+    COACH.stop(notify=False, wait=False)
     pet_window.close_active(wait=False)
+
+
+def _push_kegel_state(state):
+    if WINDOW is None or CLOSING:
+        return
+    try:
+        WINDOW.evaluate_js("window.kegelState && window.kegelState(%s);" % json.dumps(state, ensure_ascii=False))
+    except Exception:
+        logger.debug("failed to push kegel state", exc_info=True)
+
+
+def _play_tone(freq, ms):
+    try:
+        winsound.Beep(freq, ms)
+    except Exception:
+        logger.debug("tone failed", exc_info=True)
+
+
+class KegelCoach:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._thread = None
+        self._win = None
+        self._scheduler = None
+        self._next_due = None
+        self._settings_provider = None
+        self.running = False
+        self.done = False
+        self._last_push = None
+
+    def attach(self, settings_provider):
+        self._settings_provider = settings_provider
+
+    def _sound_on(self):
+        try:
+            return bool(self._settings_provider().get("kegelSound", True))
+        except Exception:
+            return True
+
+    def start(self):
+        if CLOSING:
+            return False
+        previous = None
+        with self._lock:
+            if self.running and not self.done:
+                return False
+            if self.running:
+                previous = self._thread
+                self._stop_event.set()
+        if previous is not None and previous is not threading.current_thread():
+            previous.join(timeout=5.0)
+        with self._lock:
+            if self.running:
+                return False
+            self.running = True
+            self.done = False
+            self._last_push = None
+            self._stop_event.clear()
+            self._thread = threading.Thread(target=self._run, name="eevee-kegel", daemon=True)
+            self._thread.start()
+        return True
+
+    def stop(self, notify=True, wait=True):
+        with self._lock:
+            if not self.running:
+                return False
+            self._stop_event.set()
+            thread = self._thread
+            win = self._win
+        if win is not None:
+            win.close()
+        if wait and thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.5)
+        if notify:
+            _push_kegel_state({"phase": "idle"})
+        return True
+
+    def _emit(self, phase, rep, reps, mode, left, duration):
+        win = self._win
+        if win is None:
+            return
+        progress = 1.0 - (left / duration if duration > 0 else 0.0)
+        win.set_state(
+            {
+                "phase": phase,
+                "rep": rep,
+                "reps": reps,
+                "mode": mode,
+                "left": left,
+                "progress": max(0.0, min(1.0, progress)),
+            }
+        )
+
+    def _run(self):
+        last_key = None
+        win = None
+        try:
+            win = pet_window.show_coach(
+                resource_path("assets"),
+                lambda: self.stop(),
+                initial_state={"phase": "hold", "rep": 1, "reps": SLOW_REPS, "mode": "slow", "left": SLOW_HOLD, "progress": 0.0},
+            )
+            win.max_lifetime = SESSION_SECONDS + 12.0
+            with self._lock:
+                if self._stop_event.is_set():
+                    return
+                self._win = win
+            segments = []
+            for rep in range(1, SLOW_REPS + 1):
+                segments.append(("hold", rep, SLOW_REPS, "slow", SLOW_HOLD, 660))
+                segments.append(("relax", rep, SLOW_REPS, "slow", SLOW_RELAX, 440))
+            for rep in range(1, FAST_REPS + 1):
+                segments.append(("squeeze", rep, FAST_REPS, "fast", FAST_SQUEEZE, 880))
+                segments.append(("relax", rep, FAST_REPS, "fast", FAST_RELAX, 520))
+            for phase, rep, reps, mode, duration, tone in segments:
+                if self._stop_event.is_set() or win.cancelled or win._destroyed:
+                    return
+                key = (phase, rep, mode)
+                if key != last_key:
+                    last_key = key
+                    self._last_push = None
+                    _push_kegel_state({"phase": phase, "rep": rep, "reps": reps, "mode": mode, "left": duration})
+                    if self._sound_on():
+                        threading.Thread(target=_play_tone, args=(tone, 90), daemon=True).start()
+                end = time.monotonic() + duration
+                while True:
+                    if self._stop_event.is_set() or win.cancelled or win._destroyed:
+                        return
+                    left = end - time.monotonic()
+                    if left <= 0:
+                        break
+                    self._emit(phase, rep, reps, mode, left, duration)
+                    push_key = (phase, rep, int(math.ceil(left)))
+                    if push_key != self._last_push:
+                        self._last_push = push_key
+                        _push_kegel_state({"phase": phase, "rep": rep, "reps": reps, "mode": mode, "left": left})
+                    self._stop_event.wait(0.08)
+            if self._stop_event.is_set() or win.cancelled or win._destroyed:
+                return
+            self.done = True
+            self._emit("done", SLOW_REPS + FAST_REPS, SLOW_REPS + FAST_REPS, "slow", 0.0, 1.0)
+            _push_kegel_state({"phase": "done", "rep": SLOW_REPS + FAST_REPS, "reps": SLOW_REPS + FAST_REPS, "mode": "slow", "left": 0})
+            if self._sound_on():
+                threading.Thread(target=_play_tone, args=(1046, 200), daemon=True).start()
+            self._stop_event.wait(3.0)
+        except Exception:
+            logger.exception("kegel session failed")
+        finally:
+            if win is not None:
+                win.close()
+            with self._lock:
+                self.running = False
+                self.done = False
+                self._win = None
+                self._thread = None
+                self._next_due = time.monotonic() + self._interval_seconds()
+            _push_kegel_state({"phase": "idle"})
+
+    def _interval_seconds(self):
+        try:
+            settings = self._settings_provider()
+            return max(15, min(240, int(settings.get("kegelInterval", 60)))) * 60
+        except Exception:
+            return 3600
+
+    def settings_changed(self):
+        with self._lock:
+            self._next_due = None
+
+    def snooze(self):
+        with self._lock:
+            self._next_due = time.monotonic() + SNOOZE_SECONDS
+
+    def start_scheduler(self):
+        if self._scheduler is not None:
+            return
+        self._scheduler = threading.Thread(target=self._schedule_loop, name="eevee-kegel-sched", daemon=True)
+        self._scheduler.start()
+
+    def _schedule_loop(self):
+        while not CLOSING:
+            time.sleep(1.0)
+            if CLOSING:
+                return
+            try:
+                try:
+                    settings = self._settings_provider()
+                except Exception:
+                    continue
+                if not settings.get("kegelEnabled"):
+                    with self._lock:
+                        self._next_due = None
+                    continue
+                if self.running:
+                    continue
+                now = time.monotonic()
+                with self._lock:
+                    due = self._next_due
+                    if due is None:
+                        self._next_due = now + self._interval_seconds()
+                        continue
+                    if now < due:
+                        continue
+                    if pet_window.has_active():
+                        self._next_due = now + 30.0
+                        continue
+                    self._next_due = now + self._interval_seconds()
+                self._show_offer()
+            except Exception:
+                logger.exception("kegel scheduler tick failed")
+
+    def _show_offer(self):
+        def on_go():
+            self.start()
+
+        def on_later():
+            self.snooze()
+
+        try:
+            pet_window.show_offer(
+                resource_path("assets"),
+                "伊布～活动一下嘛",
+                "久坐啦，跟伊布做一组盆底肌小运动吧，只要一分钟～",
+                on_go,
+                on_later,
+            )
+            if self._sound_on():
+                threading.Thread(target=_play_tone, args=(784, 120), daemon=True).start()
+        except Exception:
+            logger.exception("failed to show kegel offer")
+
+
+COACH = KegelCoach()
 
 
 def acquire_single_instance():
@@ -231,6 +483,7 @@ class Api:
     def __init__(self):
         self._settings_lock = threading.Lock()
         self._save_seq = 0
+        self._settings_cache = None
         self._drag_lock = threading.Lock()
         self._dragging = False
         self._title_lock = threading.Lock()
@@ -249,7 +502,9 @@ class Api:
 
     def load_settings(self):
         with self._settings_lock:
-            return _normalize_settings(self._read_settings_unlocked())
+            if self._settings_cache is None:
+                self._settings_cache = _normalize_settings(self._read_settings_unlocked())
+            return copy.deepcopy(self._settings_cache)
 
     def save_settings(self, settings, seq=0):
         if not isinstance(settings, dict):
@@ -258,16 +513,20 @@ class Api:
             seq = int(seq or 0)
         except (TypeError, ValueError):
             seq = 0
+        kegel_changed = False
         with self._settings_lock:
             if seq and seq < self._save_seq:
                 return False
             if seq:
                 self._save_seq = max(self._save_seq, seq)
-            base = self._read_settings_unlocked()
+            previous = self._read_settings_unlocked()
+            base = dict(previous)
             for key in DEFAULT_SETTINGS:
                 if key in settings:
                     base[key] = settings[key]
             clean = _normalize_settings(base)
+            current = _normalize_settings(previous)
+            kegel_changed = any(clean[k] != current[k] for k in ("kegelEnabled", "kegelInterval"))
             temp_name = None
             try:
                 fd, temp_name = tempfile.mkstemp(prefix=".settings-", suffix=".tmp", dir=os.path.dirname(SETTINGS_FILE))
@@ -277,6 +536,9 @@ class Api:
                     os.fsync(handle.fileno())
                 os.replace(temp_name, SETTINGS_FILE)
                 temp_name = None
+                self._settings_cache = clean
+                if kegel_changed:
+                    COACH.settings_changed()
                 return True
             except Exception:
                 logger.exception("failed to save settings")
@@ -346,9 +608,20 @@ class Api:
     def close(self):
         global CLOSING
         CLOSING = True
+        COACH.stop(notify=False)
         pet_window.close_active(wait=False)
         if WINDOW is not None:
             WINDOW.destroy()
+
+    def kegel_start(self):
+        return COACH.start()
+
+    def kegel_stop(self):
+        return COACH.stop()
+
+    def kegel_snooze(self):
+        COACH.snooze()
+        return True
 
     def chime(self, kind):
         def play():
@@ -385,14 +658,17 @@ class Api:
     def show_pet(self, message, kind, auto_started=False, next_mode="focus"):
         if CLOSING:
             return
+        if COACH.running:
+            logger.info("pet reminder skipped: kegel session active")
+            return
         kind = "focus" if kind == "focus" else "break"
         next_mode = next_mode if next_mode in ("focus", "short", "long") else "focus"
         auto_started = bool(auto_started)
         if kind == "focus":
-            title = "布伊！番茄完成啦"
+            title = "伊布！番茄完成啦"
             action = "看看主窗" if auto_started else "开始休息"
         else:
-            title = "布伊～休息结束啦"
+            title = "伊布～休息结束啦"
             action = "看看主窗" if auto_started else "继续专注"
 
         def on_go():
@@ -471,6 +747,8 @@ def main():
         return
     _start_activation_listener()
     api = Api()
+    COACH.attach(api.load_settings)
+    COACH.start_scheduler()
     server, url = serve_html(build_html())
     SERVER = server
     WINDOW = webview.create_window(
@@ -512,6 +790,7 @@ def main():
             pass
     finally:
         CLOSING = True
+        COACH.stop(notify=False)
         pet_window.close_active(wait=True)
         if SERVER is not None:
             try:

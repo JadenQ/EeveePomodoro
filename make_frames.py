@@ -1,4 +1,4 @@
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 import numpy as np
 from scipy import ndimage
 
@@ -54,4 +54,46 @@ happy = close_eye(close_eye(base, left_box, True), right_box, True)
 happy.save(r"app\assets\eevee_happy.png")
 sleepy = close_eye(close_eye(base, left_box, False), right_box, False)
 sleepy.save(r"app\assets\eevee_sleepy.png")
+
+focus = base.copy()
+fd = ImageDraw.Draw(focus)
+fd.arc((104, 150, 146, 176), start=200, end=320, fill=outline, width=5)
+fd.arc((204, 154, 246, 180), start=220, end=340, fill=outline, width=5)
+focus.save(r"app\assets\eevee_focus.png")
+
+hold = happy.copy()
+hold.save(r"app\assets\eevee_hold.png")
+
+blush = hold.copy()
+overlay = Image.new("RGBA", blush.size, (0, 0, 0, 0))
+od = ImageDraw.Draw(overlay)
+for cx, cy in [(108, 258), (246, 264)]:
+    for radius in range(30, 0, -1):
+        alpha = int(235 * (1 - radius / 30.0) ** 1.1)
+        od.ellipse(
+            (cx - radius * 1.45, cy - radius * 0.85, cx + radius * 1.45, cy + radius * 0.85),
+            fill=(248, 82, 96, alpha),
+        )
+overlay.putalpha(ImageChops.multiply(overlay.getchannel("A"), hold.getchannel("A")))
+blush = Image.alpha_composite(blush, overlay)
+bd = ImageDraw.Draw(blush)
+fur = np.array(blush)
+for cx, cy in [(108, 258), (246, 264)]:
+    for offset in (-12, 0, 12):
+        x0, y0 = cx + offset - 7, cy + 12
+        x1, y1 = cx + offset + 7, cy - 12
+        steps = 24
+        for step in range(steps + 1):
+            px = int(round(x0 + (x1 - x0) * step / steps))
+            py = int(round(y0 + (y1 - y0) * step / steps))
+            if 0 <= px < fur.shape[1] and 0 <= py < fur.shape[0]:
+                red, green, blue, alpha = fur[py, px]
+                if alpha > 200 and int(red) > 150 and int(green) > 60 and int(blue) < 120:
+                    bd.ellipse((px - 2, py - 2, px + 2, py + 2), fill=(214, 48, 66, 150))
+blush.save(r"app\assets\eevee_blush.png")
+
+relax = sleepy.copy()
+rd = ImageDraw.Draw(relax)
+rd.arc((150, 252, 186, 272), start=20, end=160, fill=outline, width=4)
+relax.save(r"app\assets\eevee_relax.png")
 print("frames done")

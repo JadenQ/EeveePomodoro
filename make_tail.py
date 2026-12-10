@@ -1,38 +1,64 @@
-from PIL import Image
 import numpy as np
+from PIL import Image
+from scipy import ndimage
 
 base = Image.open(r"app\assets\eevee.png").convert("RGBA")
-arr = np.array(base).astype(np.float32)
-h, w = arr.shape[:2]
+arr = np.array(base)
+alpha = arr[:, :, 3]
+rgb = arr[:, :, :3].astype(int)
+opaque = alpha > 128
+dark = (rgb[:, :, 0] < 100) & (rgb[:, :, 1] < 100) & (rgb[:, :, 2] < 100) & opaque
+fill = opaque & ~dark
+lab, _ = ndimage.label(fill)
+tail_fill = lab == lab[330, 390]
 
-cut = np.array([330, 325, 318, 308, 300, 295, 292, 288, 285, 284, 282, 280, 278, 276, 272, 268], dtype=float)
-ys = np.arange(195, 355, 10)
-boundary = np.interp(np.arange(h), ys, cut, left=cut[0], right=cut[-1])
+d_tail = ndimage.distance_transform_edt(~tail_fill)
+d_other = ndimage.distance_transform_edt(~(fill & ~tail_fill))
+outline_near_tail = dark & (d_tail <= 6) & (d_tail < d_other)
+tail_mask = (tail_fill | outline_near_tail) & (alpha > 0)
+tail_layer = np.where(tail_mask[..., None], arr, 0).astype(np.uint8)
 
-yy, xxm = np.mgrid[0:h, 0:w]
-ramp = np.clip((xxm - boundary[:, None]) / 34.0, 0, 1) ** 1.6
-active = (xxm > boundary[:, None]) & (yy >= 190) & (yy <= 415)
-ramp = np.where(active, ramp, 0)
+tail_mask = ndimage.binary_dilation(tail_mask, iterations=2) & (alpha > 0)
+body_mask = (alpha > 0) & ~tail_mask
+body_layer = np.where(body_mask[..., None], arr, 0).astype(np.uint8)
+base_rest = np.where((~tail_mask)[..., None], arr, 0).astype(np.uint8)
+
+body_d = ndimage.distance_transform_edt(~body_mask)
+grow = (body_d > 0) & (body_d <= 10) & ~tail_mask & opaque
+nearest = ndimage.distance_transform_edt(~body_mask, return_indices=True)[1]
+fill_layer = arr.copy()
+fill_layer[:, :, 3] = 0
+ys, xs = np.nonzero(grow)
+fill_layer[ys, xs] = arr[nearest[0][ys, xs], nearest[1][ys, xs]]
+fill_layer[:, :, 3] = np.where(opaque, fill_layer[:, :, 3], 0)
 
 
-def warp(amount):
-    dx = amount * ramp
-    src_x = np.clip(xxm - dx, 0, w - 1.001)
-    x0 = np.floor(src_x).astype(int)
-    x1 = np.clip(x0 + 1, 0, w - 1)
-    t = (src_x - x0)[..., None]
-    out = arr[yy, x0] * (1 - t) + arr[yy, x1] * t
-    out = np.where(ramp[..., None] > 0, out, arr)
-    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+def rotate_layer(layer, deg, pivot=(300, 420)):
+    prem = layer.astype(np.float32)
+    al = prem[:, :, 3:4] / 255.0
+    pm = prem[:, :, :3] * al
+    th = np.deg2rad(deg)
+    cos, sin = np.cos(th), np.sin(th)
+    mat = np.array([[cos, sin], [-sin, cos]])
+    piv = np.array([pivot[1], pivot[0]])
+    off = piv - mat @ piv
+    out_pm = np.stack(
+        [ndimage.affine_transform(pm[:, :, k], mat, offset=off, order=1, mode="constant", cval=0) for k in range(3)],
+        axis=-1,
+    )
+    out_a = np.clip(ndimage.affine_transform(prem[:, :, 3], mat, offset=off, order=1, mode="constant", cval=0), 0, 255)
+    safe = np.maximum(out_a, 1e-6)[..., None] / 255.0
+    return np.dstack([np.clip(out_pm / safe, 0, 255), out_a]).astype(np.uint8)
 
 
-frames = [warp(a) for a in (0, -13, 0, 13)]
-for i, f in enumerate(frames):
-    f.save(rf"app\assets\eevee_wag{i}.png")
+for deg, name in [(4.0, "wag1"), (-4.0, "wag3")]:
+    rotated = Image.fromarray(rotate_layer(tail_layer, deg))
+    comp = Image.alpha_composite(Image.fromarray(base_rest), Image.fromarray(fill_layer))
+    comp = Image.alpha_composite(comp, rotated)
+    comp = Image.alpha_composite(comp, Image.fromarray(body_layer))
+    comp.save(rf"app\assets\eevee_{name}.png")
+    diff = np.any(np.array(comp) != arr, axis=-1)
+    ys, xs = np.nonzero(diff)
+    print(name, "diff bbox", xs.min(), xs.max(), ys.min(), ys.max(), "px", len(ys))
 
-preview = Image.new("RGBA", (w * 4, h), (255, 255, 255, 255))
-for i, f in enumerate(frames):
-    preview.paste(f, (i * w, 0), f)
-preview.thumbnail((1200, 400))
-preview.convert("RGB").save("wag_preview.png")
 print("wag frames done")
